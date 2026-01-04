@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>기억력 카드 게임 - KSMS</title>
+    <!-- Tailwind CSS (CDN for standalone usage) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Noto Sans KR Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* * 커스텀 스타일 정의 
+         * Tailwind로 처리하기 복잡한 3D 효과 및 특정 레이아웃 비율 고정
+         */
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #000000; /* 앱 외부 배경: 검정 */
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            color: white;
+        }
+
+        /* 16:9 비율 유지를 위한 메인 컨테이너 */
+        #app-container {
+            width: 100vw;
+            height: 56.25vw; /* 16:9 비율 (100 * 9 / 16) */
+            max-height: 100vh;
+            max-width: 177.78vh; /* 16:9 비율 (100 * 16 / 9) */
+            background-color: #263238;
+            display: grid;
+            grid-template-columns: 14fr 2fr; /* 14:2 비율 분할 */
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        /* 게임 보드 영역 */
+        #game-board {
+            background-color: #546e7a; /* 게임 보드 배경: 진한 회색 */
+            padding: 1rem;
+            display: grid;
+            grid-template-columns: repeat(6, 1fr); /* 6열 */
+            grid-template-rows: repeat(4, 1fr);    /* 4행 */
+            gap: 0.8rem;
+            height: 100%;
+            box-sizing: border-box;
+        }
+
+        /* 카드 스타일 및 3D 효과 */
+        .card {
+            background-color: transparent;
+            perspective: 1000px; /* 3D 효과 깊이감 */
+            cursor: pointer;
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card.matched .card-inner {
+            transform: rotateY(180deg);
+            box-shadow: 0 0 10px #4caf50; /* 매칭 성공 시 글로우 효과 */
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        /* 카드 뒷면 (초기 상태) */
+        .card-front {
+            background-color: #a8e6cf; /* 연한 녹색 */
+            color: #1b5e20; /* 진한 녹색 */
+            font-size: 3rem;
+            font-weight: bold;
+        }
+
+        /* 카드 앞면 (뒤집힌 상태 - 이미지 또는 텍스트) */
+        .card-back {
+            background-color: white;
+            color: black;
+            transform: rotateY(180deg);
+            padding: 5px;
+        }
+
+        .card-back img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .card-text {
+            font-size: 2.4rem; /* 기존 1.2rem에서 2배 확대 */
+            font-weight: 800;
+            word-break: break-all;
+            line-height: 1.2;
+        }
+
+        /* 사이드바 스타일 */
+        #sidebar {
+            background-color: #37474f;
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+            border-left: 2px solid #263238;
+            overflow: hidden;
+        }
+
+        /* 스크롤바 커스텀 */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #263238; 
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #78909c; 
+            border-radius: 3px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #90a4ae; 
+        }
+
+        /* 커스텀 모달 스타일 */
+        #custom-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        #custom-modal.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal-content {
+            background-color: #eceff1;
+            color: #263238;
+            padding: 2rem;
+            border-radius: 12px;
+            text-align: center;
+            min-width: 300px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+        }
+        #custom-modal.active .modal-content {
+            transform: scale(1);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 메인 앱 컨테이너 -->
+    <div id="app-container">
+        
+        <!-- 왼쪽: 게임 영역 (14/16) -->
+        <div id="game-board">
+            <!-- 자바스크립트로 카드가 생성됩니다 -->
+            <div class="flex items-center justify-center col-span-6 row-span-4 text-gray-300 text-xl">
+                우측 메뉴에서 이미지를 업로드하고<br>게임을 시작하세요!
+            </div>
+        </div>
+
+        <!-- 오른쪽: 사이드바 (2/16) -->
+        <aside id="sidebar">
+            <!-- 타이틀 -->
+            <h1 id="app-title" class="text-white font-bold text-xl mb-6 text-center cursor-pointer hover:text-green-300 transition-colors select-none" title="클릭하여 전체화면 전환">
+                기억력 카드 게임
+            </h1>
+
+            <!-- 파일 업로드 -->
+            <div class="mb-4">
+                <input type="file" id="file-input" multiple accept="image/*" class="hidden">
+                <label for="file-input" class="block w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded text-center cursor-pointer text-sm transition-colors shadow-md">
+                    파일 선택 (12장 이상)
+                </label>
+                <p id="file-status" class="text-xs text-gray-400 mt-1 text-center">선택된 파일 없음</p>
+            </div>
+
+            <!-- 플레이어 이름 -->
+            <div class="mb-4">
+                <label class="block text-gray-400 text-xs mb-1">플레이어 이름</label>
+                <input type="text" id="player-name" placeholder="KSMS" class="w-full bg-gray-200 text-black px-3 py-2 rounded focus:outline-none focus:ring-2 focus:ring-green-400 font-bold placeholder-gray-500">
+            </div>
+
+            <!-- 타이머 -->
+            <div class="mb-6 text-center">
+                <div id="timer" class="text-4xl font-mono font-bold text-green-400 drop-shadow-md">00:00</div>
+            </div>
+
+            <!-- 컨트롤 버튼 -->
+            <div class="flex flex-col gap-2 mb-6">
+                <button id="btn-start" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded shadow transition disabled:opacity-50 disabled:cursor-not-allowed">게임 시작</button>
+                <button id="btn-end" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded shadow transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>게임 종료</button>
+            </div>
+
+            <!-- 기록 (Leaderboard) -->
+            <div class="flex-grow flex flex-col min-h-0">
+                <h3 class="text-gray-300 font-bold text-sm mb-2 border-b border-gray-600 pb-1">명예의 전당 (Top Records)</h3>
+                <ul id="leaderboard" class="flex-grow overflow-y-auto custom-scroll text-sm space-y-2 pr-1">
+                    <!-- 기록 아이템이 여기에 추가됨 -->
+                </ul>
+            </div>
+
+            <!-- 초기화 버튼 -->
+            <button id="btn-reset" class="w-full bg-gray-600 hover:bg-gray-700 text-white text-xs py-2 mt-4 rounded transition">
+                초기화
+            </button>
+
+            <!-- 저작권 -->
+            <div class="mt-4 text-center text-xs text-gray-500 font-light">
+                @KSMS APPs
+            </div>
+        </aside>
+
+        <!-- 커스텀 모달 -->
+        <div id="custom-modal">
+            <div class="modal-content">
+                <h2 id="modal-title" class="text-xl font-bold mb-4">알림</h2>
+                <p id="modal-message" class="mb-6 whitespace-pre-wrap">메시지 내용</p>
+                <div class="flex justify-center gap-4">
+                    <button id="modal-ok" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded transition">확인</button>
+                    <button id="modal-cancel" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded transition hidden">취소</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * 전역 변수 및 상태 관리
+         */
+        const state = {
+            gameActive: false,
+            cards: [], // { id, type, content, matched }
+            flippedCards: [],
+            matchedPairs: 0,
+            startTime: 0,
+            timerInterval: null,
+            elapsedTime: 0,
+            uploadedFiles: [], // File objects
+            playerName: "KSMS"
+        };
+
+        const REQUIRED_PAIRS = 12;
+        const TOTAL_CARDS = 24;
+
+        // DOM 요소 참조
+        const dom = {
+            appContainer: document.getElementById('app-container'),
+            gameBoard: document.getElementById('game-board'),
+            fileInput: document.getElementById('file-input'),
+            fileStatus: document.getElementById('file-status'),
+            playerNameInput: document.getElementById('player-name'),
+            timer: document.getElementById('timer'),
+            btnStart: document.getElementById('btn-start'),
+            btnEnd: document.getElementById('btn-end'),
+            btnReset: document.getElementById('btn-reset'),
+            leaderboard: document.getElementById('leaderboard'),
+            appTitle: document.getElementById('app-title'),
+            // 모달 관련
+            modal: document.getElementById('custom-modal'),
+            modalTitle: document.getElementById('modal-title'),
+            modalMsg: document.getElementById('modal-message'),
+            modalOk: document.getElementById('modal-ok'),
+            modalCancel: document.getElementById('modal-cancel')
+        };
+
+        /**
+         * 1. 모달 시스템 (시스템 alert/confirm 대체)
+         */
+        function showModal(title, message, isConfirm = false, onConfirm = null) {
+            dom.modalTitle.textContent = title;
+            dom.modalMsg.textContent = message;
+            dom.modal.classList.add('active');
+
+            if (isConfirm) {
+                dom.modalCancel.classList.remove('hidden');
+                
+                // 이벤트 핸들러 정리 후 새로 등록
+                const newOk = dom.modalOk.cloneNode(true);
+                const newCancel = dom.modalCancel.cloneNode(true);
+                dom.modalOk.parentNode.replaceChild(newOk, dom.modalOk);
+                dom.modalCancel.parentNode.replaceChild(newCancel, dom.modalCancel);
+                
+                dom.modalOk = newOk;
+                dom.modalCancel = newCancel;
+
+                dom.modalOk.onclick = () => {
+                    closeModal();
+                    if (onConfirm) onConfirm();
+                };
+                dom.modalCancel.onclick = closeModal;
+            } else {
+                dom.modalCancel.classList.add('hidden');
+                dom.modalOk.onclick = closeModal;
+            }
+        }
+
+        function closeModal() {
+            dom.modal.classList.remove('active');
+        }
+
+        /**
+         * 2. Web Audio API (사운드 이펙트)
+         */
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'match') {
+                // 매칭 성공: 딩~ (높은음)
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.5);
+            } else if (type === 'win') {
+                // 승리: 띠리링~ (아르페지오)
+                playWinArpeggio();
+            } else if (type === 'flip') {
+                // 뒤집기: 짧은 틱
+                oscillator.type = 'triangle';
+                oscillator.frequency.setValueAtTime(200, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.1);
+            }
+        }
+
+        function playWinArpeggio() {
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C Major
+            let time = audioCtx.currentTime;
+            
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.type = 'square';
+                osc.frequency.value = freq;
+                
+                gain.gain.setValueAtTime(0.1, time + i * 0.1);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + i * 0.1 + 0.4);
+                
+                osc.start(time + i * 0.1);
+                osc.stop(time + i * 0.1 + 0.4);
+            });
+        }
+
+        /**
+         * 3. 유틸리티 함수
+         */
+        // Fisher-Yates 셔플 알고리즘
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // 시간 포맷팅 (MM:SS)
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        // 전체화면 토글
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                dom.appContainer.requestFullscreen().catch(err => {
+                    console.log(`Error attempting to enable full-screen mode: ${err.message}`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        /**
+         * 4. 게임 로직
+         */
+
+        // 파일 업로드 처리
+        dom.fileInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files).filter(f => f.type.startsWith('image/'));
+            
+            if (files.length < REQUIRED_PAIRS) {
+                showModal("업로드 오류", `최소 ${REQUIRED_PAIRS}장 이상의 이미지가 필요합니다.\n현재 선택된 이미지: ${files.length}장`);
+                dom.fileStatus.textContent = "이미지 부족";
+                state.uploadedFiles = [];
+                return;
+            }
+
+            state.uploadedFiles = files;
+            dom.fileStatus.textContent = `${files.length}장의 이미지 로드됨`;
+            dom.fileStatus.classList.add('text-green-400');
+            
+            // 이미지 로드 완료 시 전체화면 시도
+            dom.appContainer.requestFullscreen()
+                .then(() => console.log("전체화면 전환 성공"))
+                .catch(err => console.log("전체화면 전환 실패:", err));
+            
+            showModal("준비 완료", "이미지가 로드되었습니다.\n'게임 시작' 버튼을 눌러주세요.");
+        });
+
+        // 앱 제목 클릭 시 전체화면
+        dom.appTitle.addEventListener('click', toggleFullScreen);
+
+        // 게임 시작
+        dom.btnStart.addEventListener('click', () => {
+            if (state.uploadedFiles.length < REQUIRED_PAIRS) {
+                showModal("시작 불가", "먼저 이미지를 업로드해주세요.");
+                return;
+            }
+
+            // 초기화
+            resetGameInternal();
+            state.gameActive = true;
+            state.playerName = dom.playerNameInput.value.trim() || "KSMS";
+            dom.btnStart.disabled = true;
+            dom.btnEnd.disabled = false;
+            dom.fileInput.disabled = true;
+
+            // 카드 데이터 생성
+            createCardData();
+            
+            // 보드 렌더링
+            renderBoard();
+
+            // 타이머 시작
+            startTimer();
+        });
+
+        // 게임 종료
+        dom.btnEnd.addEventListener('click', () => {
+            showModal("게임 종료", "현재 게임을 중단하시겠습니까?", true, () => {
+                endGame(false);
+            });
+        });
+
+        // 초기화 (모든 데이터 삭제)
+        dom.btnReset.addEventListener('click', () => {
+            showModal("전체 초기화", "명예의 전당 기록과 모든 설정을\n초기화하시겠습니까?", true, () => {
+                localStorage.removeItem('ksms_memory_game_records');
+                location.reload();
+            });
+        });
+
+        function createCardData() {
+            // 상위 12장 선택
+            const selectedFiles = state.uploadedFiles.slice(0, REQUIRED_PAIRS);
+            let deck = [];
+
+            selectedFiles.forEach((file, index) => {
+                const pairId = index;
+                const fileName = file.name.replace(/\.[^/.]+$/, ""); // 확장자 제거
+                const imageUrl = URL.createObjectURL(file);
+
+                // 카드 A: 이미지
+                deck.push({
+                    id: `img-${pairId}`,
+                    pairId: pairId,
+                    type: 'image',
+                    content: imageUrl,
+                    flipped: false,
+                    matched: false
+                });
+
+                // 카드 B: 텍스트
+                deck.push({
+                    id: `txt-${pairId}`,
+                    pairId: pairId,
+                    type: 'text',
+                    content: fileName,
+                    flipped: false,
+                    matched: false
+                });
+            });
+
+            state.cards = shuffle(deck);
+        }
+
+        function renderBoard() {
+            dom.gameBoard.innerHTML = '';
+            
+            state.cards.forEach((card, index) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = 'card';
+                cardEl.dataset.index = index;
+                
+                const inner = document.createElement('div');
+                inner.className = 'card-inner';
+
+                // 뒷면 (초기 보임)
+                const front = document.createElement('div');
+                front.className = 'card-face card-front';
+                front.textContent = '?';
+
+                // 앞면 (뒤집었을 때 보임)
+                const back = document.createElement('div');
+                back.className = 'card-face card-back';
+                
+                if (card.type === 'image') {
+                    const img = document.createElement('img');
+                    img.src = card.content;
+                    back.appendChild(img);
+                } else {
+                    const span = document.createElement('span');
+                    span.className = 'card-text';
+                    span.textContent = card.content;
+                    back.appendChild(span);
+                }
+
+                inner.appendChild(front);
+                inner.appendChild(back);
+                cardEl.appendChild(inner);
+
+                cardEl.addEventListener('click', () => handleCardClick(index));
+                dom.gameBoard.appendChild(cardEl);
+            });
+        }
+
+        function handleCardClick(index) {
+            if (!state.gameActive) return;
+            const clickedCard = state.cards[index];
+            
+            // 이미 매칭되었거나, 이미 뒤집혀있거나, 2장이 뒤집혀 있는 경우 무시
+            if (clickedCard.matched || clickedCard.flipped || state.flippedCards.length >= 2) return;
+
+            // 카드 뒤집기
+            flipCardVisual(index, true);
+            clickedCard.flipped = true;
+            state.flippedCards.push({ index, ...clickedCard });
+            playSound('flip');
+
+            // 2장이 뒤집혔을 때 매칭 검사
+            if (state.flippedCards.length === 2) {
+                checkMatch();
+            }
+        }
+
+        function flipCardVisual(index, isFlipped) {
+            const cardEl = dom.gameBoard.children[index];
+            if (isFlipped) cardEl.classList.add('flipped');
+            else cardEl.classList.remove('flipped');
+        }
+
+        function checkMatch() {
+            const [card1, card2] = state.flippedCards;
+            
+            if (card1.pairId === card2.pairId) {
+                // 매칭 성공
+                state.cards[card1.index].matched = true;
+                state.cards[card2.index].matched = true;
+                state.matchedPairs++;
+                state.flippedCards = [];
+                
+                // 시각적 효과
+                const el1 = dom.gameBoard.children[card1.index];
+                const el2 = dom.gameBoard.children[card2.index];
+                el1.classList.add('matched');
+                el2.classList.add('matched');
+                
+                playSound('match');
+
+                // 승리 조건 확인
+                if (state.matchedPairs === REQUIRED_PAIRS) {
+                    endGame(true);
+                }
+            } else {
+                // 매칭 실패 - 잠시 후 다시 뒤집기
+                setTimeout(() => {
+                    state.cards[card1.index].flipped = false;
+                    state.cards[card2.index].flipped = false;
+                    flipCardVisual(card1.index, false);
+                    flipCardVisual(card2.index, false);
+                    state.flippedCards = [];
+                }, 1000);
+            }
+        }
+
+        function startTimer() {
+            state.startTime = Date.now();
+            state.elapsedTime = 0;
+            state.timerInterval = setInterval(() => {
+                const now = Date.now();
+                state.elapsedTime = Math.floor((now - state.startTime) / 1000);
+                dom.timer.textContent = formatTime(state.elapsedTime);
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(state.timerInterval);
+        }
+
+        function resetGameInternal() {
+            stopTimer();
+            state.gameActive = false;
+            state.cards = [];
+            state.flippedCards = [];
+            state.matchedPairs = 0;
+            state.elapsedTime = 0;
+            dom.timer.textContent = "00:00";
+            dom.gameBoard.innerHTML = ''; // 보드 초기화
+        }
+
+        function endGame(isWin) {
+            stopTimer();
+            state.gameActive = false;
+            dom.btnStart.disabled = false;
+            dom.btnEnd.disabled = true;
+            dom.fileInput.disabled = false;
+
+            if (isWin) {
+                playSound('win');
+                saveRecord(state.playerName, state.elapsedTime);
+                showModal("축하합니다!", `모든 카드를 맞추셨습니다!\n소요 시간: ${formatTime(state.elapsedTime)}`);
+            } else {
+                dom.gameBoard.innerHTML = '<div class="flex items-center justify-center col-span-6 row-span-4 text-gray-400 text-xl">게임이 중단되었습니다.</div>';
+            }
+        }
+
+        /**
+         * 5. 로컬 스토리지 및 리더보드
+         */
+        function saveRecord(name, time) {
+            let records = JSON.parse(localStorage.getItem('ksms_memory_game_records')) || [];
+            records.push({ name, time, date: new Date().toISOString() });
+            
+            // 시간 순 오름차순 정렬
+            records.sort((a, b) => a.time - b.time);
+            
+            localStorage.setItem('ksms_memory_game_records', JSON.stringify(records));
+            renderLeaderboard();
+        }
+
+        function renderLeaderboard() {
+            const records = JSON.parse(localStorage.getItem('ksms_memory_game_records')) || [];
+            dom.leaderboard.innerHTML = '';
+
+            if (records.length === 0) {
+                dom.leaderboard.innerHTML = '<li class="text-gray-500 text-center py-4">기록이 없습니다.</li>';
+                return;
+            }
+
+            records.forEach((record, index) => {
+                const li = document.createElement('li');
+                li.className = 'flex justify-between items-center bg-gray-700 p-2 rounded';
+                
+                // 1,2,3등 강조
+                let rankColor = "text-gray-300";
+                if (index === 0) rankColor = "text-yellow-400 font-bold";
+                else if (index === 1) rankColor = "text-gray-300 font-bold";
+                else if (index === 2) rankColor = "text-orange-400 font-bold";
+
+                li.innerHTML = `
+                    <span class="${rankColor} w-6 text-center">${index + 1}</span>
+                    <span class="flex-grow text-white truncate px-2">${record.name}</span>
+                    <span class="text-green-400 font-mono">${formatTime(record.time)}</span>
+                `;
+                dom.leaderboard.appendChild(li);
+            });
+        }
+
+        // 초기 실행
+        renderLeaderboard();
+        
+        // 초기 안내
+        dom.gameBoard.innerHTML = `
+            <div class="flex flex-col items-center justify-center col-span-6 row-span-4 text-gray-300 text-center select-none">
+                <p class="text-2xl font-bold mb-4 text-green-400">Memory Card Game</p>
+                <p class="mb-2">우측 메뉴에서 이미지를 업로드하고 시작하세요.</p>
+                <p class="text-sm text-gray-400">(이미지와 파일명을 매칭하는 게임입니다)</p>
+            </div>
+        `;
+
+    </script>
+</body>
+</html>
